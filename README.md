@@ -1,6 +1,8 @@
+![Three scholars study a shared chart beneath an armillary sphere at sunset.](assets/council-of-sages.webp)
+
 <h1 align="center">Council of Sages</h1>
 <p align="center"><strong>Three models review the same evidence. Each gets one vote.</strong></p>
-<p align="center"><a href="#a-worked-example">Worked example</a> · <a href="#installation">Installation</a> · <a href="#try-it">Try it</a> · <a href="SKILL.md">Operator guide</a> · <a href="#credits">Credits</a></p>
+<p align="center"><a href="#a-worked-example">Worked&nbsp;example</a> · <a href="#how-the-hybrid-council-works">How&nbsp;it&nbsp;works</a> · <a href="#installation">Installation</a> · <a href="#try-it">Try&nbsp;it</a> · <a href="SKILL.md">Operator&nbsp;guide</a> · <a href="#credits">Credits</a></p>
 
 A skill for Codex and Claude Code that reviews a claim, checks a proposal, or helps plan a change. The chair picks specialists for the question and asks **Gemini Neon, GPT Astra and Claude Fable** to work independently. You get the points of agreement, the strongest objections and the evidence that could settle them.
 
@@ -30,7 +32,12 @@ This was a live two-round run on macOS with a fictional brief. The table paraphr
 
 **Five perspectives stay fixed.** The chair adds specialists only when they can answer a distinct question that matters to the decision. Most requests need zero to three extras. You can name a specialist or leave the choice to the chair.
 
-**Each perspective goes to two different models.** The launcher randomly maps the models to A, B and C for each run. Each model covers several perspectives in its first response. For the example above, the assignments were as follows.
+**Each perspective goes to two different models.** The launcher randomly assigns the labels A, B and C to the models for each run. In the speech recognition example, A and B each made five observations and C made four. Each model still had one vote per finding.
+
+![Lines connect the two models assigned to each perspective. Five permanent perspectives and two specialists yielded 14 observations and three votes per finding.](assets/model-assignments.svg)
+
+<details>
+<summary>Read the assignments as a table</summary>
 
 | Perspective | A | B | C |
 |:---|:---:|:---:|:---:|
@@ -41,8 +48,12 @@ This was a live two-round run on macOS with a fictional brief. The table paraphr
 | Executor | | ✓ | ✓ |
 | Statistician | ✓ | | ✓ |
 | Speech recognition researcher | ✓ | ✓ | |
+| **Observations** | **5** | **5** | **4** |
+| **Votes per finding** | **1** | **1** | **1** |
 
-Seven perspectives produced **14 observations from three independent model sessions**. The chair checks the evidence, anonymises the first responses and merges duplicate findings. Each participating model then votes once per finding. The chair never votes. Only disputed or newly raised points go to another round. The report preserves unresolved objections.
+</details>
+
+**The chair checks the evidence**, anonymises the three independent responses and merges duplicate findings. The chair never votes. Only disputed or newly raised points go to another round. The report preserves unresolved objections.
 
 | Mode | What you get |
 |:---|:---|

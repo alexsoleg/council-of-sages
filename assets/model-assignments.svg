@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="824" height="624" viewBox="0 0 824 624" role="img" aria-labelledby="title description">
+  <title id="title">Who reviews what in the speech recognition example?</title>
+  <desc id="description">A and B read the Contrarian, Outsider and Speech recognition researcher perspectives. B and C read First principles and Executor. C and A read Expansionist and Statistician. A and B make five observations each and C makes four. Each model gets one vote per finding.</desc>
+  <defs>
+    <path id="star" d="M0 -9 Q1 -1 8 0 Q1 1 0 9 Q-1 1 -8 0 Q-1 -1 0 -9Z"/>
+    <g id="reader">
+      <circle r="14" fill="#102943" stroke="currentColor" stroke-width="1.5"/>
+      <circle r="9" fill="currentColor"/>
+    </g>
+    <g id="AB">
+      <path d="M502 0H746" stroke="#688298" stroke-dasharray="2 6" stroke-width="1.5"/>
+      <path d="M502 0H624" stroke="#f4e3bf" stroke-width="3"/>
+      <use xlink:href="#reader" x="502" color="#5dd8c2"/>
+      <use xlink:href="#reader" x="624" color="#ffc260"/>
+    </g>
+    <g id="BC">
+      <path d="M502 0H746" stroke="#688298" stroke-dasharray="2 6" stroke-width="1.5"/>
+      <path d="M624 0H746" stroke="#f4e3bf" stroke-width="3"/>
+      <use xlink:href="#reader" x="624" color="#ffc260"/>
+      <use xlink:href="#reader" x="746" color="#ff8b67"/>
+    </g>
+    <g id="CA">
+      <path d="M502 0H746" stroke="#f4e3bf" stroke-width="3"/>
+      <use xlink:href="#reader" x="502" color="#5dd8c2"/>
+      <use xlink:href="#reader" x="746" color="#ff8b67"/>
+    </g>
+    <g id="seal" fill="none" stroke="currentColor">
+      <circle r="29" stroke-width="1.5"/>
+      <circle r="24" stroke-width="1" opacity=".6"/>
+      <path d="M-36 0h13M23 0h13M0 -36v13M0 23v13"/>
+    </g>
+  </defs>
+  <rect width="824" height="624" fill="#0c2036" rx="14"/>
+  <path fill="#102943" d="M0 100H824V490H0Z"/>
+  <g stroke="#c39b61" stroke-width="1.4">
+    <path d="M0 100H824M0 490H824"/>
+    <path d="M36 345H788M36 555H788" opacity=".5"/>
+  </g>
+  <g transform="translate(68 51)" stroke="#ffca78" fill="none" stroke-width="1.6">
+    <circle r="29"/>
+    <ellipse rx="29" ry="11" transform="rotate(-28)"/>
+    <ellipse rx="11" ry="29" transform="rotate(-28)"/>
+    <path d="M-17 -32L17 32"/>
+    <use xlink:href="#star" fill="#ffca78"/>
+  </g>
+  <text x="119" y="63" font-family="Georgia, 'Times New Roman', serif" font-size="37" fill="#fff1d4">Who reviews what?</text>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#fff5df">
+    <g text-anchor="middle" font-weight="bold" font-size="26">
+      <use xlink:href="#seal" x="502" y="51" color="#5dd8c2"/>
+      <use xlink:href="#seal" x="624" y="51" color="#ffc260"/>
+      <use xlink:href="#seal" x="746" y="51" color="#ff8b67"/>
+      <text x="502" y="60" fill="#5dd8c2">A</text>
+      <text x="624" y="60" fill="#ffc260">B</text>
+      <text x="746" y="60" fill="#ff8b67">C</text>
+    </g>
+    <g font-size="17" font-weight="bold" letter-spacing="2.4" fill="#ffca78">
+      <text x="38" y="135">PERMANENT PERSPECTIVES</text>
+      <text x="38" y="379">SPECIALISTS FOR THIS CASE</text>
+    </g>
+    <g font-size="25">
+      <g transform="translate(0 168)"><text x="38" y="8">Contrarian</text><use xlink:href="#AB"/></g>
+      <g transform="translate(0 206)"><text x="38" y="8">First principles</text><use xlink:href="#BC"/></g>
+      <g transform="translate(0 244)"><text x="38" y="8">Expansionist</text><use xlink:href="#CA"/></g>
+      <g transform="translate(0 282)"><text x="38" y="8">Outsider</text><use xlink:href="#AB"/></g>
+      <g transform="translate(0 320)"><text x="38" y="8">Executor</text><use xlink:href="#BC"/></g>
+      <g transform="translate(0 413)"><text x="38" y="8">Statistician</text><use xlink:href="#CA"/></g>
+      <g transform="translate(0 454)"><text x="38" y="8">Speech recognition researcher</text><use xlink:href="#AB"/></g>
+    </g>
+    <g font-weight="bold" font-size="26">
+      <text x="38" y="532">14 observations</text>
+      <text x="38" y="597">3 votes per finding</text>
+      <g text-anchor="middle" font-size="30">
+        <g fill="#5dd8c2"><text x="502" y="533">5</text><text x="502" y="598">1</text></g>
+        <g fill="#ffc260"><text x="624" y="533">5</text><text x="624" y="598">1</text></g>
+        <g fill="#ff8b67"><text x="746" y="533">4</text><text x="746" y="598">1</text></g>
+      </g>
+    </g>
+  </g>
+</svg>
