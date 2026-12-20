@@ -2,9 +2,24 @@
 
 <h1 align="center">Council of Sages</h1>
 <p align="center"><strong>Three models review the same evidence. Each gets one vote.</strong></p>
-<p align="center"><a href="#a-worked-example">Worked&nbsp;example</a> · <a href="#how-the-hybrid-council-works">How&nbsp;it&nbsp;works</a> · <a href="#installation">Installation</a> · <a href="#try-it">Try&nbsp;it</a> · <a href="SKILL.md">Operator&nbsp;guide</a> · <a href="#credits">Credits</a></p>
+<p align="center"><a href="#expert-roles">Expert&nbsp;roles</a> · <a href="#a-worked-example">Worked&nbsp;example</a> · <a href="#how-the-hybrid-council-works">How&nbsp;it&nbsp;works</a> · <a href="#installation">Installation</a> · <a href="#try-it">Try&nbsp;it</a> · <a href="SKILL.md">Operator&nbsp;guide</a> · <a href="#credits">Credits</a></p>
 
-A skill for Codex and Claude Code that reviews a claim, checks a proposal, or helps plan a change. The chair picks specialists for the question and asks **Gemini Neon, GPT Astra and Claude Fable** to work independently. You get the points of agreement, the strongest objections and the evidence that could settle them.
+Use this skill in Codex or Claude Code to review a claim, check a proposal or plan a change. The agent you invoke chairs the council. It asks **Gemini Neon, GPT Astra and Claude Fable** to work independently, then reports where they agree, where they disagree and what evidence could settle the question.
+
+## Expert roles
+
+Every review and plan starts with **five permanent roles**. Each role gives two models a specific question to investigate. A model can cover several roles and still gets just one vote per finding in a full review.
+
+| Expert role | Responsibility |
+|:---|:---|
+| **Contrarian** | Looks for a concrete failure or counterexample that would overturn the conclusion. |
+| **First principles** | Defines the objective and identifies the assumptions the proposed approach depends on. |
+| **Expansionist** | Identifies an overlooked alternative and explains why it is worth testing. |
+| **Outsider** | Spots gaps in context or ambiguous terms that could mislead a reader new to the subject. |
+| **Executor** | Proposes the smallest feasible next step and specifies how to check whether it worked. |
+| **+ Task-specific experts** | Each specialist examines one question that requires expertise beyond the five permanent roles. |
+
+**How specialists are chosen.** Before the first round, the chair identifies questions that could change the decision and assigns each specialist a distinct check. Most tasks need zero to three specialists. You can request specific expertise or let the chair choose.
 
 ## A worked example
 
@@ -12,7 +27,7 @@ A skill for Codex and Claude Code that reviews a claim, checks a proposal, or he
 
 In a synthetic test, the training and test clips were all different. **Every one of the 40 speakers appeared in both sets.**
 
-The chair added two specialists. A statistician checked whether the split separated the right unit. A speech recognition researcher considered which voice characteristics might recur across recordings. The five permanent perspectives covered the claim from other angles.
+The chair added two specialists. A statistician checked whether the split separated the right unit. A speech recognition researcher considered which voice characteristics might recur across recordings.
 
 | Perspective | What it contributed in this review |
 |:---|:---|
@@ -29,8 +44,6 @@ The chair added two specialists. A statistician checked whether the split separa
 This was a live two-round run on macOS with a fictional brief. The table paraphrases the observations. No private prompts or provider logs are included.
 
 ## How the hybrid council works
-
-**Five perspectives stay fixed.** The chair adds specialists only when they can answer a distinct question that matters to the decision. Most requests need zero to three extras. You can name a specialist or leave the choice to the chair.
 
 **Each perspective goes to two different models.** The launcher randomly assigns the labels A, B and C to the models for each run. In the speech recognition example, A and B each made five observations and C made four. Each model still had one vote per finding.
 
