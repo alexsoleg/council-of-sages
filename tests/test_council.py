@@ -19,6 +19,22 @@ def view_lines(run, label):
                    for key in panel.assigned(panel.load(run), label))
 
 
+def opus_events(answer="answer", usage=None):
+    if usage is None:
+        usage = {seats.OPUS: 12}
+    return [
+        {"type": "system", "subtype": "init", "session_id": "s", "model": seats.OPUS},
+        {"type": "assistant", "session_id": "s", "parent_tool_use_id": None,
+         "message": {"role": "assistant", "model": seats.OPUS, "content": [{"type": "text", "text": answer}]}},
+        {"type": "result", "session_id": "s", "subtype": "success", "is_error": False, "result": answer,
+         "modelUsage": {k: {"outputTokens": v} for k, v in usage.items()}},
+    ]
+
+
+def stream(events):
+    return "\n".join(map(json.dumps, events))
+
+
 class CouncilTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -48,17 +64,18 @@ class CouncilTests(unittest.TestCase):
                         self.assertEqual(args[args.index("--model") + 1], "claude-opus-5-6")
                         self.assertEqual(args[args.index("--effort") + 1], "xhigh")
                         self.assertEqual(args[args.index("--tools") + 1], "")
+                        self.assertEqual(args[args.index("--output-format") + 1], "stream-json")
+                        self.assertIn("--verbose", args)
                     if model == seats.NEON:
                         self.assertIn("--sandbox", args)
                         self.assertEqual(args[0], "bwrap" if platform == "linux" else "agy")
                         self.assertIn("command(*)", args[-1])
 
     def test_opus_pins_effort_without_changing_parent(self):
-        body = {"result": "answer", "modelUsage": {seats.OPUS: {"outputTokens": 12}}}
         with patch.dict(os.environ, CLAUDE_CODE_EFFORT_LEVEL="low"), patch.object(seats.subprocess, "Popen") as popen:
             proc = popen.return_value
             proc.returncode = 0
-            proc.communicate.return_value = (json.dumps(body), "")
+            proc.communicate.return_value = (stream(opus_events()), "")
             self.assertEqual(seats.launch(self.run_dir / "r1", "A", seats.OPUS), "ok")
             env = popen.call_args.kwargs["env"]
             self.assertEqual(env["CLAUDE_CODE_EFFORT_LEVEL"], "xhigh")
@@ -91,20 +108,38 @@ class CouncilTests(unittest.TestCase):
 
     def test_opus_identity(self):
         def read(usage):
-            body = {"result": "answer", "modelUsage": {k: {"outputTokens": v} for k, v in usage.items()}}
-            return seats.extract(seats.OPUS, self.run_dir, json.dumps(body), "", 0)
+            return seats.extract(seats.OPUS, self.run_dir, stream(opus_events(usage=usage)), "", 0)
 
         self.assertEqual(read({seats.OPUS: 13}), ("ok", "answer"))
         self.assertEqual(read({seats.OPUS: 13, "claude-haiku-5-5": 2}), ("ok", "answer"))
+        self.assertEqual(read({seats.OPUS: 98, "claude-haiku-5-5": 174}), ("ok", "answer"))
         for model in ("claude-opus-5-5", "claude-fable-5-2", "claude-sonnet-5-6", "opus"):
             with self.subTest(model=model), self.assertRaises(ValueError):
                 read({model: 13})
             with self.subTest(mixed=model), self.assertRaises(ValueError):
                 read({seats.OPUS: 13, model: 1})
         with self.assertRaises(ValueError):
-            read({seats.OPUS: 13, "claude-haiku-5-5": 13})
-        with self.assertRaises(ValueError):
             read({seats.OPUS: 0})
+
+    def test_opus_requires_a_matching_main_answer(self):
+        start, reply, result = opus_events(usage={seats.OPUS: 98, "claude-haiku-5-5": 174})
+        helper = dict(reply, message=dict(reply["message"], model="claude-haiku-5-5"))
+        cases = {
+            "no authorship evidence": [result],
+            "missing assistant": [start, result],
+            "helper wrote ballot": [start, helper, result],
+            "mixed authors": [start, helper, reply, result],
+            "child": [start, dict(reply, parent_tool_use_id="subtask"), result],
+            "wrong session": [start, dict(reply, session_id="other"), result],
+            "wrong model": [dict(start, model="claude-opus-5-5"), reply, result],
+            "altered ballot": [start, reply, dict(result, result="other text")],
+            "failed": [start, reply, dict(result, is_error=True)],
+            "duplicate result": [start, reply, result, result],
+            "late assistant": [start, result, reply],
+        }
+        for case, events in cases.items():
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                seats.extract(seats.OPUS, self.run_dir, stream(events), "", 0)
 
     def test_neon_status(self):
         def read(result, error="", rc=0):
@@ -145,8 +180,7 @@ class CouncilTests(unittest.TestCase):
                 body = {"event": "result", "result": {"status": "ERROR", "error": "weekly quota exceeded"}}
                 program = f"print({json.dumps(body)!r}); raise SystemExit(1)"
             elif model == seats.OPUS:
-                body = {"modelUsage": {model: {"outputTokens": 12}}, "result": answer}
-                program = f"print({json.dumps(body)!r})"
+                program = f"print({stream(opus_events(answer))!r})"
             else:
                 banner = f"--------\nmodel: {model}\nreasoning effort: xhigh\n--------"
                 program = f"import sys; print({banner!r}, file=sys.stderr); open('answer.md','w').write({answer!r})"

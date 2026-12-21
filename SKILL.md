@@ -348,6 +348,11 @@ and runs Antigravity in plan mode with its sandbox and explicit deny rules for
 commands, files, web and MCP. Linux additionally uses bubblewrap for Neon.
 Never remove protections or bypass permission checks to obtain a vote.
 
+For Claude Code, the launcher checks the session and the model on the main
+assistant messages. The final ballot must match the text emitted by Opus 5.6.
+Haiku may appear in the usage totals for background work. Its token count
+does not determine who wrote the ballot.
+
 ## Failures
 
 - The launcher records recognised Neon quota exhaustion with the actual label

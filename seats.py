@@ -66,7 +66,8 @@ def command(model, work):
     if model == OPUS:
         return ["claude", "-p", "--model", OPUS, "--effort", OPUS_EFFORT, "--safe-mode",
                 "--restricted", "--no-session-persistence", "--permission-mode", "plan",
-                "--strict-mcp-config", "--disable-slash-commands", "--tools", "", "--output-format", "json"]
+                "--strict-mcp-config", "--disable-slash-commands", "--tools", "",
+                "--output-format", "stream-json", "--verbose"]
     if model != NEON:
         raise ValueError("Unknown seat")
     deny = [f"{action}(*)" for action in
@@ -90,6 +91,42 @@ def command(model, work):
                 box += ["--bind", str(path), str(path)]
         cmd = box + ["--tmpfs", "/tmp", "--setenv", "TMPDIR", "/tmp", "--chdir", "/tmp"] + cmd
     return cmd
+
+
+def opus_answer(out):
+    """Verify the top-level author and the exact ballot in one Claude Code session."""
+    events = [json.loads(line) for line in out.splitlines() if line.strip()]
+    starts = [e for e in events if e.get("type") == "system" and e.get("subtype") == "init"]
+    results = [e for e in events if e.get("type") == "result"]
+    if len(starts) != 1 or len(results) != 1 or starts[0].get("model") != OPUS:
+        raise ValueError("Missing or ambiguous Opus 5.6 session")
+    start, result = starts[0], results[0]
+    session = start.get("session_id")
+    if (not session or result.get("session_id") != session or result.get("subtype") != "success"
+            or result.get("is_error") is not False):
+        raise ValueError("Failed or mismatched Opus 5.6 session")
+
+    # Haiku helper usage can exceed the size of a short vote. Only the main
+    # assistant stream can establish which model actually wrote that vote.
+    usage = result.get("modelUsage", {})
+    if ((usage.get(OPUS) or {}).get("outputTokens", 0) <= 0
+            or any(k != OPUS and not k.startswith("claude-haiku-") for k in usage)):
+        raise ValueError("Unexpected Opus 5.6 model usage")
+    first, last = events.index(start), events.index(result)
+    text = []
+    for i, event in enumerate(events):
+        if event.get("type") != "assistant":
+            continue
+        message = event.get("message", {})
+        if (not first < i < last or event.get("session_id") != session
+                or event.get("parent_tool_use_id", "") is not None or event.get("error")
+                or message.get("role") != "assistant" or message.get("model") != OPUS):
+            raise ValueError("Unconfirmed Opus 5.6 answer author")
+        text.extend(b["text"] for b in message.get("content", []) if b.get("type") == "text")
+    answer = result.get("result")
+    if not isinstance(answer, str) or not answer.strip() or answer.strip() != "".join(text).strip():
+        raise ValueError("Result does not match the Opus 5.6 answer")
+    return answer
 
 
 def extract(model, work, out, err, rc):
@@ -124,15 +161,7 @@ def extract(model, work, out, err, rc):
     if rc:
         raise ValueError("Non-zero CLI exit")
     if model == OPUS:
-        data = json.loads(out)
-        usage = data.get("modelUsage", {})
-        main = (usage.get(OPUS) or {}).get("outputTokens", 0)
-        # Claude Code may add a small Haiku helper call; any other model, or a helper that writes as much as Opus, fails.
-        helpers = {k: (v or {}).get("outputTokens", 0) for k, v in usage.items() if k != OPUS}
-        if (data.get("is_error") or not main or any(not k.startswith("claude-haiku-") for k in helpers)
-                or sum(helpers.values()) >= main):
-            raise ValueError("Failed or substituted Opus 5.6 seat")
-        return "ok", data["result"]
+        return "ok", opus_answer(out)
     # Trust only codex's stderr banner, never the answer text: exactly one model line, the right model, xhigh effort.
     lines = [l.strip() for b in re.findall(r"^-{8}\n(.*?)\n-{8}$", err, re.M | re.S) for l in b.splitlines()]
     if ({l for l in lines if l.startswith("model:")} != {"model: " + ASTRA}
