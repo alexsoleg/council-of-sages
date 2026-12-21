@@ -4,7 +4,7 @@
 <p align="center"><strong>Three models review the same evidence. Each gets one vote.</strong></p>
 <p align="center"><a href="#expert-roles">Expert&nbsp;roles</a> · <a href="#a-worked-example">Worked&nbsp;example</a> · <a href="#how-the-hybrid-council-works">How&nbsp;it&nbsp;works</a> · <a href="#installation">Installation</a> · <a href="#try-it">Try&nbsp;it</a> · <a href="SKILL.md">Operator&nbsp;guide</a> · <a href="#credits">Credits</a></p>
 
-Use this skill in Codex or Claude Code to review a claim, check a proposal or plan a change. The agent you invoke chairs the council. It asks **Gemini Neon, GPT Astra and Claude Fable** to work independently, then reports where they agree, where they disagree and what evidence could settle the question.
+Use this skill in Codex or Claude Code to review a claim, check a proposal or plan a change. The agent you invoke chairs the council. It asks **Gemini Neon, GPT Astra and Claude Opus 5.6** to work independently, then reports where they agree, where they disagree and what evidence could settle the question.
 
 ## Expert roles
 
@@ -41,7 +41,7 @@ The chair added two specialists. A statistician checked whether the split separa
 
 **Result · 3/3 agreed to correct the claim.** The supported version was “We measured a 7% word error rate on held-out clips from speakers represented in training.” The review took the 7% as given. Accuracy on new speakers remained unknown.
 
-This was a live two-round run on macOS with a fictional brief. The table paraphrases the observations. No private prompts or provider logs are included.
+This two-round example used a fictional brief on macOS. The original run used Claude Fable 5.2 alongside Neon and Astra. New reviews use Claude Opus 5.6. The table paraphrases the observations. No private prompts or provider logs are included.
 
 ## How the hybrid council works
 
@@ -82,7 +82,7 @@ The launcher requires **macOS or Linux**, Python 3.9 or later, Git and three sig
 |:---|:---|:---|:---|
 | Google | `agy` | `gemini-4-neon` | `xhigh` |
 | OpenAI | `codex` | `gpt-6.3-astra` | `xhigh` |
-| Anthropic | `claude` | `claude-fable-5-2` | `xhigh` |
+| Anthropic | `claude` | `claude-opus-5-6` | `xhigh` |
 
 Clone into a directory you will keep. The following links the skill for Codex and Claude Code. An existing installation is left untouched.
 
@@ -120,7 +120,7 @@ The chair selects the specialists when it sets up the run. The Python helpers ha
 
 - Share only evidence approved for all three providers. Keep run folders outside your repository. They contain prompts, model output and logs. Anonymisation hides model identities during review. It does not remove sensitive information from your brief.
 - Adding perspectives can lengthen responses. A typical lite run starts three model processes. A full review may use several rounds. Provider usage limits and charges apply.
-- Only confirmed Neon quota exhaustion allows the council to continue with Astra and Fable. If that happens in round one, at least one model still covers every perspective. Other unresolved failures leave the council incomplete. There is no automatic model substitution.
+- Only confirmed Neon quota exhaustion allows the council to continue with Astra and Opus. If that happens in round one, at least one model still covers every perspective. Other unresolved failures leave the council incomplete. There is no automatic model substitution.
 - The two readings of each perspective come from different models. Several observations within one response share context. Agreement can still reflect a shared error or a gap in the brief.
 - The live example used all three providers on macOS. Offline checks on macOS and Linux include simulated quota loss and malformed ballots. Live provider access on Linux depends on the local setup.
 

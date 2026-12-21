@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 from pathlib import Path
 import sys
@@ -35,17 +36,34 @@ class CouncilTests(unittest.TestCase):
 
     def test_composition_and_launch(self):
         team = seats.roster(self.run_dir, "r1")
-        self.assertEqual(set(team.values()), {"gemini-4-neon", "gpt-6.3-astra", "claude-fable-5-2"})
+        self.assertEqual(set(team.values()), {"gemini-4-neon", "gpt-6.3-astra", "claude-opus-5-6"})
         for platform in ("linux", "darwin"):
             with patch.object(sys, "platform", platform):
                 for model in team.values():
                     args = seats.command(model, self.run_dir)
                     self.assertIn(model, args)
                     self.assertFalse(any("dangerously" in a for a in args))
+                    if model == seats.OPUS:
+                        self.assertEqual(args[0], "claude")
+                        self.assertEqual(args[args.index("--model") + 1], "claude-opus-5-6")
+                        self.assertEqual(args[args.index("--effort") + 1], "xhigh")
+                        self.assertEqual(args[args.index("--tools") + 1], "")
                     if model == seats.NEON:
                         self.assertIn("--sandbox", args)
                         self.assertEqual(args[0], "bwrap" if platform == "linux" else "agy")
                         self.assertIn("command(*)", args[-1])
+
+    def test_opus_pins_effort_without_changing_parent(self):
+        body = {"result": "answer", "modelUsage": {seats.OPUS: {"outputTokens": 12}}}
+        with patch.dict(os.environ, CLAUDE_CODE_EFFORT_LEVEL="low"), patch.object(seats.subprocess, "Popen") as popen:
+            proc = popen.return_value
+            proc.returncode = 0
+            proc.communicate.return_value = (json.dumps(body), "")
+            self.assertEqual(seats.launch(self.run_dir / "r1", "A", seats.OPUS), "ok")
+            env = popen.call_args.kwargs["env"]
+            self.assertEqual(env["CLAUDE_CODE_EFFORT_LEVEL"], "xhigh")
+            self.assertEqual(env["CLAUDE_CODE_DISABLE_ADVISOR_TOOL"], "1")
+            self.assertEqual(os.environ["CLAUDE_CODE_EFFORT_LEVEL"], "low")
 
     def test_quota_only(self):
         team = seats.roster(self.run_dir, "r1")
@@ -56,7 +74,7 @@ class CouncilTests(unittest.TestCase):
                               "quota" if model == seats.NEON else "ok"):
                 self.assertEqual(seats.execute(self.run_dir, rnd), 0)
             self.assertEqual((self.run_dir / "dropped.txt").read_text(), f"{neon} {rnd} quota exhausted\n")
-            self.assertEqual(set(seats.roster(self.run_dir, "r2").values()), {seats.ASTRA, seats.FABLE})
+            self.assertEqual(set(seats.roster(self.run_dir, "r2").values()), {seats.ASTRA, seats.OPUS})
             self.assertEqual(len(seats.roster(self.run_dir, "r1")), 2 if rnd == "r1" else 3)
         (self.run_dir / "dropped.txt").write_text(f"{neon} r1 isolation unavailable\n")
         with self.assertRaises(ValueError):
@@ -69,9 +87,24 @@ class CouncilTests(unittest.TestCase):
                 self.assertEqual(seats.execute(self.run_dir, "r1"), 1)
             self.assertFalse((self.run_dir / "dropped.txt").exists())
         with self.assertRaises(ValueError):
-            seats.extract(seats.FABLE, self.run_dir, '{"modelUsage":{"claude-opus-5-5":{}}}', "", 0)
-        with self.assertRaises(ValueError):
             seats.extract(seats.ASTRA, self.run_dir, "", "model: gpt-6.2-sol", 0)
+
+    def test_opus_identity(self):
+        def read(usage):
+            body = {"result": "answer", "modelUsage": {k: {"outputTokens": v} for k, v in usage.items()}}
+            return seats.extract(seats.OPUS, self.run_dir, json.dumps(body), "", 0)
+
+        self.assertEqual(read({seats.OPUS: 13}), ("ok", "answer"))
+        self.assertEqual(read({seats.OPUS: 13, "claude-haiku-5-5": 2}), ("ok", "answer"))
+        for model in ("claude-opus-5-5", "claude-fable-5-2", "claude-sonnet-5-6", "opus"):
+            with self.subTest(model=model), self.assertRaises(ValueError):
+                read({model: 13})
+            with self.subTest(mixed=model), self.assertRaises(ValueError):
+                read({seats.OPUS: 13, model: 1})
+        with self.assertRaises(ValueError):
+            read({seats.OPUS: 13, "claude-haiku-5-5": 13})
+        with self.assertRaises(ValueError):
+            read({seats.OPUS: 0})
 
     def test_neon_status(self):
         def read(result, error="", rc=0):
@@ -98,7 +131,7 @@ class CouncilTests(unittest.TestCase):
 
     def test_reject_default_models(self):
         path = self.run_dir / "seats.txt"
-        path.write_text(path.read_text().replace(seats.FABLE, "opus"))
+        path.write_text(path.read_text().replace(seats.OPUS, "opus"))
         with self.assertRaises(ValueError):
             seats.roster(self.run_dir, "r1")
 
@@ -111,7 +144,7 @@ class CouncilTests(unittest.TestCase):
             if model == seats.NEON:
                 body = {"event": "result", "result": {"status": "ERROR", "error": "weekly quota exceeded"}}
                 program = f"print({json.dumps(body)!r}); raise SystemExit(1)"
-            elif model == seats.FABLE:
+            elif model == seats.OPUS:
                 body = {"modelUsage": {model: {"outputTokens": 12}}, "result": answer}
                 program = f"print({json.dumps(body)!r})"
             else:

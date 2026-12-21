@@ -17,8 +17,9 @@ import panel
 
 NEON = "gemini-4-neon"
 ASTRA = "gpt-6.3-astra"
-FABLE = "claude-fable-5-2"
-MODELS = (NEON, ASTRA, FABLE)
+OPUS = "claude-opus-5-6"
+OPUS_EFFORT = "xhigh"
+MODELS = (NEON, ASTRA, OPUS)
 ROUNDS = ("r1", "r2", "r3", "r3b")
 
 
@@ -39,7 +40,7 @@ def roster(run, rnd):
     rows = [line.split() for line in (run / "seats.txt").read_text().splitlines()]
     if (len(rows) != 3 or any(len(row) != 2 for row in rows)
             or {r[0] for r in rows} != set("ABC") or {r[1] for r in rows} != set(MODELS)):
-        raise ValueError("Expected one Neon, one Astra and one Fable seat")
+        raise ValueError("Expected one Neon, one Astra and one Opus 5.6 seat")
     seats = dict(rows)
     dropped = run / "dropped.txt"
     if dropped.exists():
@@ -62,8 +63,8 @@ def command(model, work):
         for feature in ("apps", "multi_agent", "memories", "hooks", "plugins", "shell_tool"):
             cmd += ["--disable", feature]
         return cmd + ["-o", str(work / "answer.md"), "-"]
-    if model == FABLE:
-        return ["claude", "-p", "--model", FABLE, "--effort", "xhigh", "--safe-mode",
+    if model == OPUS:
+        return ["claude", "-p", "--model", OPUS, "--effort", OPUS_EFFORT, "--safe-mode",
                 "--restricted", "--no-session-persistence", "--permission-mode", "plan",
                 "--strict-mcp-config", "--disable-slash-commands", "--tools", "", "--output-format", "json"]
     if model != NEON:
@@ -122,15 +123,15 @@ def extract(model, work, out, err, rc):
         return "ok", result["response"]
     if rc:
         raise ValueError("Non-zero CLI exit")
-    if model == FABLE:
+    if model == OPUS:
         data = json.loads(out)
         usage = data.get("modelUsage", {})
-        main = (usage.get(FABLE) or {}).get("outputTokens", 0)
-        # Claude Code may add a small Haiku helper call; any other model, or a helper that writes as much as Fable, fails.
-        helpers = {k: (v or {}).get("outputTokens", 0) for k, v in usage.items() if k != FABLE}
+        main = (usage.get(OPUS) or {}).get("outputTokens", 0)
+        # Claude Code may add a small Haiku helper call; any other model, or a helper that writes as much as Opus, fails.
+        helpers = {k: (v or {}).get("outputTokens", 0) for k, v in usage.items() if k != OPUS}
         if (data.get("is_error") or not main or any(not k.startswith("claude-haiku-") for k in helpers)
                 or sum(helpers.values()) >= main):
-            raise ValueError("Failed or substituted Fable seat")
+            raise ValueError("Failed or substituted Opus 5.6 seat")
         return "ok", data["result"]
     # Trust only codex's stderr banner, never the answer text: exactly one model line, the right model, xhigh effort.
     lines = [l.strip() for b in re.findall(r"^-{8}\n(.*?)\n-{8}$", err, re.M | re.S) for l in b.splitlines()]
@@ -149,10 +150,13 @@ def launch(folder, label, model):
     with log.open("x") as stream, tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         try:
+            env = dict(os.environ, CLAUDE_CODE_DISABLE_ADVISOR_TOOL="1")
+            if model == OPUS:
+                # Claude Code gives this variable precedence over --effort.
+                env["CLAUDE_CODE_EFFORT_LEVEL"] = OPUS_EFFORT
             proc = subprocess.Popen(command(model, work), cwd=work, text=True,
                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                    env=dict(os.environ, CLAUDE_CODE_DISABLE_ADVISOR_TOOL="1"),
-                                    start_new_session=True)
+                                    env=env, start_new_session=True)
             try:
                 out, err = proc.communicate(prompt, timeout=1800)
             except subprocess.TimeoutExpired:

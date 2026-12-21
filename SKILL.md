@@ -1,7 +1,7 @@
 ---
 name: council-of-sages
 description: >
-  Run a hybrid council with Neon, Astra and Fable, five permanent perspectives
+  Run a hybrid council with Neon, Astra and Opus, five permanent perspectives
   and specialists chosen for the problem. Use only on explicit requests such as “consell de savis”,
   “consell de savis híbrid”, “consejo de sabios”, “council of sages”,
   “council review” and “council-of-sages plan lite”. The chair gathers independent
@@ -27,9 +27,9 @@ defaults, another model, a fork, an advisor or a second member of one provider.
 |---|---|
 | Google | Gemini 4 Neon, `gemini-4-neon`, effort `xhigh` |
 | OpenAI | GPT-6.3 Astra, `gpt-6.3-astra`, effort `xhigh` |
-| Anthropic | Claude Fable 5.2, `claude-fable-5-2`, effort `xhigh` |
+| Anthropic | Claude Opus 5.6, `claude-opus-5-6`, effort `xhigh` |
 
-Only confirmed Neon quota exhaustion permits continuing with Astra and Fable
+Only confirmed Neon quota exhaustion permits continuing with Astra and Opus
 alone. Keep Neon's actual label and any valid earlier votes. Never omit Neon
 because of the host OS. See Failures below.
 
@@ -352,16 +352,16 @@ Never remove protections or bypass permission checks to obtain a vote.
 
 - The launcher records recognised Neon quota exhaustion with the actual label
   and first missing round in `dropped.txt`. Continue immediately with Astra and
-  Fable without asking or retrying Neon. If a provider message confirms quota
+  Opus without asking or retrying Neon. If a provider message confirms quota
   in an unrecognised format, record `<label> <round> quota exhausted` manually.
   Include a reported reset time if known. A bare 429, authentication error or
   timeout is insufficient. Report the reason and actual participants.
 - For other failures diagnose and retry once when appropriate. For a retry or
   ballot clarification, rename the original answer, prompt and log with a
   `.try1` infix. Prepare the replacement prompt for the same seat, then run
-  with `--only "$L"`. Keep previous raw responses. Never substitute Opus.
+  with `--only "$L"`. Keep previous raw responses. Keep the exact model and effort for every retry.
 - If a required seat remains missing, mark the council incomplete. Report the
-  cause and do not claim consensus. A failed Astra or Fable always blocks it.
+  cause and do not claim consensus. A failed Astra or Opus always blocks it.
 
 ## Verification and cost
 
