@@ -102,7 +102,7 @@ class Run:
         what = {"nomark": "log does not end in a line 'exit=N'", "bad": f"exited with {code}",
                 "nolog": f"no {s}.err or {s}.log (an Agent seat needs ' agent' after its model in seats.txt)"}[state]
         return (f"{rnd}/{s}: {what}; retry once if appropriate (preserve {s}.try1.md). "
-                "Only confirmed Neon quota exhaustion permits dropping a seat.")
+                "Only confirmed quota exhaustion permits dropping a seat.")
 
     def _voters(self):
         out, kinds = [], {}

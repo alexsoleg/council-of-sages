@@ -29,9 +29,12 @@ defaults, another model, a fork, an advisor or a second member of one provider.
 | OpenAI | GPT-6.3 Astra, `gpt-6.3-astra`, effort `xhigh` |
 | Anthropic | Claude Opus 5.6, `claude-opus-5-6`, effort `xhigh` |
 
-Only confirmed Neon quota exhaustion permits continuing with Astra and Opus
-alone. Keep Neon's actual label and any valid earlier votes. Never omit Neon
-because of the host OS. See Failures below.
+Start every council with all three. If one provider confirms that its quota is
+exhausted, the other two continue, whichever they are. Keep the missing seat's
+actual label and any valid earlier votes. Never omit a seat because of the host
+OS or because it had no quota last time. An exhausted provider answers at once,
+and the seat returns by itself in the next council after the reset. Chair from
+Codex or Claude Code, whichever still has quota. See Failures below.
 
 Share only material authorised for all participating providers. Put the necessary
 approved evidence in the brief, with exact references. Use a sanitised excerpt
@@ -105,8 +108,8 @@ python3 -B "$D/seats.py" "$RUN" init \
 Inspect `panel.json` before launch. The chair assigns expertise by choosing
 the flags. The launcher assigns each perspective to two distinct randomised
 model labels. Each seat covers several perspectives in one independent answer.
-Keep the same assignments on retries. If Neon exhausts its quota, every
-perspective still has at least one reader. Keep `seats.txt` and the run folder
+Keep the same assignments on retries. If any one provider exhausts its quota,
+every perspective still has at least one reader. Keep `seats.txt` and the run folder
 private. Roles add no votes, model calls or access rights.
 
 ## Step 0: the brief
@@ -211,7 +214,7 @@ NEW: <new findings in the round-1 format, each with evidence, or none>
 - A withdrawal counts as a disagree vote from that seat; a raiser's disagree on its own finding counts as a withdrawal. A seat can withdraw only what it raised.
 - Severity: the most common severity among the seats that agree, each with its own (its tag, else its ledger severity); a tie takes the higher one.
 - Every seat owes a vote on every item of the round. Two lines for one id, a vote changed mid-line, a severity tag that is not one `[severity: X]` at the end of the line, a line that starts with an id but is no vote, or a WITHDRAWN that is not a list of ids is an error: ask the seat to restate.
-- A CLI seat's log must end in `exit=N`. A missing or empty ballot or a non-zero exit is an error until you re-run the seat or confirm Neon quota exhaustion. Previous valid votes stand and the report names the missing seat. With two seats every item needs both; below two, stop.
+- A CLI seat's log must end in `exit=N`. A missing or empty ballot or a non-zero exit is an error until you re-run the seat or confirm quota exhaustion. Previous valid votes stand and the report names the missing seat. With two seats every item needs both; below two, stop.
 - A non-empty NEW or MERGE ERRORS section is an error until the ledger has the line `HANDLED: B NEW` (write it once all of B's entries are in) / `HANDLED: C MERGE`.
 
 Add each round-2 NEW finding to the ledger with the next free id, merging duplicates, as `F9 [raised by X, NEW] severity: <its severity>`. A MERGE ERRORS entry restores a dropped finding or splits a merged one into new NEW ids; mark the old header `[..., SUPERSEDED by F30, F31]` so the tally drops it. A NEW item always goes to round 3, and is accepted only if every other seat voted on it there.
@@ -355,18 +358,27 @@ does not determine who wrote the ballot.
 
 ## Failures
 
-- The launcher records recognised Neon quota exhaustion with the actual label
-  and first missing round in `dropped.txt`. Continue immediately with Astra and
-  Opus without asking or retrying Neon. If a provider message confirms quota
-  in an unrecognised format, record `<label> <round> quota exhausted` manually.
-  Include a reported reset time if known. A bare 429, authentication error or
-  timeout is insufficient. Report the reason and actual participants.
+- The launcher records recognised quota exhaustion of Neon, Astra or Opus in
+  `dropped.txt`, with the actual label, the first missing round and the reset
+  time when the provider gives one. Continue immediately with the other two
+  without asking or retrying. Plan windows (such as 5 hours or a week), credits
+  and spend caps all count, though the launcher may not recognise every wording.
+  If the provider's message in the log confirms it, record
+  `<label> <round> quota exhausted` manually, once per label.
+  A bare 429, authentication error or timeout is insufficient. Report the
+  reason and actual participants.
+- If the chair itself runs out of quota, a chair from another provider can
+  continue the same run folder. Finish the interrupted round first.
+- Do not edit `seats.py` or wrap it to leave a provider out.
+- With two providers exhausted there is no council. Report the remaining answer
+  as a single independent reading, without votes or consensus, say when the
+  quotas return and offer to convene the council then.
 - For other failures diagnose and retry once when appropriate. For a retry or
   ballot clarification, rename the original answer, prompt and log with a
   `.try1` infix. Prepare the replacement prompt for the same seat, then run
   with `--only "$L"`. Keep previous raw responses. Keep the exact model and effort for every retry.
 - If a required seat remains missing, mark the council incomplete. Report the
-  cause and do not claim consensus. A failed Astra or Opus always blocks it.
+  cause and do not claim consensus. A failure other than quota always blocks it.
 
 ## Verification and cost
 

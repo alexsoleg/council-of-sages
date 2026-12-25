@@ -31,6 +31,29 @@ def opus_events(answer="answer", usage=None):
     ]
 
 
+CLAUDE_LIMIT = "You've hit your 5-hour limit · resets 6:20pm (Europe/Madrid)"
+# The last line Codex 0.179.0 printed with the plan exhausted, curly apostrophe included.
+CODEX_LIMIT = ("ERROR: You’ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits "
+               "or try again at Dec 26th, 2026 10:58 PM.")
+
+
+def opus_limit(status="rejected", is_error=True, code=429):
+    """What Claude Code streams when the plan limit is reached: a CLI notice, not an Opus answer."""
+    return [
+        {"type": "system", "subtype": "init", "session_id": "s", "model": seats.OPUS},
+        {"type": "rate_limit_event", "session_id": "s", "rate_limit_info":
+            {"status": status, "resetsAt": 1797960000, "rateLimitType": "five_hour", "overageStatus": "rejected"}},
+        {"type": "assistant", "session_id": "s", "parent_tool_use_id": None, "error": "rate_limit",
+         "message": {"role": "assistant", "model": "<synthetic>", "content": [{"type": "text", "text": CLAUDE_LIMIT}]}},
+        {"type": "result", "session_id": "s", "subtype": "success", "is_error": is_error, "api_error_status": code,
+         "result": CLAUDE_LIMIT, "modelUsage": {}},
+    ]
+
+
+def banner(model="gpt-6.3-astra"):
+    return f"--------\nmodel: {model}\nreasoning effort: xhigh\n--------\n"
+
+
 def stream(events):
     return "\n".join(map(json.dumps, events))
 
@@ -72,7 +95,7 @@ class CouncilTests(unittest.TestCase):
                         self.assertIn("command(*)", args[-1])
 
     def test_opus_pins_effort_without_changing_parent(self):
-        with patch.dict(os.environ, CLAUDE_CODE_EFFORT_LEVEL="low"), patch.object(seats.subprocess, "Popen") as popen:
+        with patch.dict(os.environ, CLAUDE_CODE_EFFORT_LEVEL="low", CLAUDE_CODE_RETRY_WATCHDOG="1"), patch.object(seats.subprocess, "Popen") as popen:
             proc = popen.return_value
             proc.returncode = 0
             proc.communicate.return_value = (stream(opus_events()), "")
@@ -80,22 +103,79 @@ class CouncilTests(unittest.TestCase):
             env = popen.call_args.kwargs["env"]
             self.assertEqual(env["CLAUDE_CODE_EFFORT_LEVEL"], "xhigh")
             self.assertEqual(env["CLAUDE_CODE_DISABLE_ADVISOR_TOOL"], "1")
+            self.assertNotIn("CLAUDE_CODE_RETRY_WATCHDOG", env)
             self.assertEqual(os.environ["CLAUDE_CODE_EFFORT_LEVEL"], "low")
 
-    def test_quota_only(self):
+    def test_quota_drops_any_provider(self):
         team = seats.roster(self.run_dir, "r1")
-        neon = next(k for k, v in team.items() if v == seats.NEON)
-        for rnd in ("r1", "r2"):
+        for who in seats.MODELS:
+            label = next(k for k, v in team.items() if v == who)
+            for rnd in ("r1", "r2"):
+                (self.run_dir / "dropped.txt").unlink(missing_ok=True)
+                with patch.object(seats, "launch", side_effect=lambda folder, label, model:
+                                  "quota resets 2026-12-26 22:58" if model == who else "ok"):
+                    self.assertEqual(seats.execute(self.run_dir, rnd), 0)
+                self.assertEqual((self.run_dir / "dropped.txt").read_text(),
+                                 f"{label} {rnd} quota exhausted resets 2026-12-26 22:58\n")
+                self.assertEqual(set(seats.roster(self.run_dir, "r2").values()), set(seats.MODELS) - {who})
+                self.assertEqual(len(seats.roster(self.run_dir, "r1")), 2 if rnd == "r1" else 3)
+            (self.run_dir / "dropped.txt").write_text(f"{label} r1 isolation unavailable\n")
+            with self.assertRaises(ValueError):
+                seats.roster(self.run_dir, "r1")
+
+    def test_one_seat_is_no_council(self):
+        for who in seats.MODELS:
             (self.run_dir / "dropped.txt").unlink(missing_ok=True)
             with patch.object(seats, "launch", side_effect=lambda folder, label, model:
-                              "quota" if model == seats.NEON else "ok"):
-                self.assertEqual(seats.execute(self.run_dir, rnd), 0)
-            self.assertEqual((self.run_dir / "dropped.txt").read_text(), f"{neon} {rnd} quota exhausted\n")
-            self.assertEqual(set(seats.roster(self.run_dir, "r2").values()), {seats.ASTRA, seats.OPUS})
-            self.assertEqual(len(seats.roster(self.run_dir, "r1")), 2 if rnd == "r1" else 3)
-        (self.run_dir / "dropped.txt").write_text(f"{neon} r1 isolation unavailable\n")
+                              "ok" if model == who else "quota"):
+                self.assertEqual(seats.execute(self.run_dir, "r1"), 1)
+            self.assertEqual(set(seats.roster(self.run_dir, "r1").values()), {who})
+            with patch.object(seats, "launch") as launch, self.assertRaises(ValueError):
+                seats.execute(self.run_dir, "r2")
+            launch.assert_not_called()
+
+    def test_opus_limit(self):
+        def read(events, rc=1):
+            return seats.extract(seats.OPUS, self.run_dir, stream(events), "", rc)
+        for rc in (0, 1):
+            status, note = read(opus_limit(), rc)
+            self.assertEqual(status, "quota")
+            self.assertRegex(note, r"^resets 2026-12-2[23] \d\d:\d\d \S+$")
+        for reset in (None, "soon", 1797960000000000):
+            odd = opus_limit()
+            odd[1]["rate_limit_info"]["resetsAt"] = reset
+            self.assertEqual(read(odd), ("quota", ""))
+        # An Opus answer that quotes the message, after a window rejected but paid with usage credits.
+        answer = opus_events(CLAUDE_LIMIT)
+        self.assertEqual(read(answer[:1] + opus_limit()[1:2] + answer[1:], 0), ("ok", CLAUDE_LIMIT))
+        temporary = opus_limit()
+        del temporary[1]
+        paid = opus_limit()                # the plan is used up, but paid credits serve the session
+        paid[1]["rate_limit_info"].update(overageStatus="allowed", isUsingOverage=True)
+        for events in (temporary, paid, opus_limit(status="allowed_warning"), opus_limit(code=529), opus_limit(code=401)):
+            with self.assertRaises(ValueError):
+                read(events)
+
+    def test_astra_limit(self):
+        def read(err, rc=1):
+            return seats.extract(seats.ASTRA, self.run_dir, "", err, rc)
+        answer = self.run_dir / "answer.md"
+        answer.touch()                     # Codex leaves it empty when the limit stops the turn
+        self.assertEqual(read(f"{banner()}user\nbrief\n\n{CODEX_LIMIT}\n{CODEX_LIMIT}\n"),
+                         ("quota", "resets Dec 26th, 2026 10:58 PM"))
+        for last in ("Your workspace is out of credits. Add credits to continue.", "Quota exceeded. Check your plan and billing details.",
+                     "You hit your spend cap set in your workspace. Increase your spend cap to continue."):
+            self.assertEqual(read(f"{banner()}ERROR: {last}"), ("quota", ""))
+        # The brief is echoed on stderr, so a quoted limit is no evidence.
+        quoted = f"{banner()}user\n{CODEX_LIMIT}\n\n"
+        for last in ("ERROR: unexpected status 401 Unauthorized", "ERROR: Quota exceeded: requests per minute", "ERROR: exceeded retry limit, last status: 429 Too Many Requests",
+                     "ERROR: stream disconnected before completion"):
+            with self.assertRaises(ValueError):
+                read(quoted + last)
+        answer.write_text("VERDICT: ship\n")
         with self.assertRaises(ValueError):
-            seats.roster(self.run_dir, "r1")
+            read(banner() + CODEX_LIMIT)
+        self.assertEqual(read(quoted, 0), ("ok", "VERDICT: ship\n"))
 
     def test_non_quota_failure_and_substitution(self):
         for who in seats.MODELS:
@@ -150,7 +230,7 @@ class CouncilTests(unittest.TestCase):
         self.assertEqual(read({"status": "ERROR", "error": "RESOURCE_EXHAUSTED: daily quota exceeded"})[0], "quota")
         # Real Neon CLI wording from past quota incidents, with all account details removed.
         msg = "Individual quota reached. Resets in 18h37m6s."
-        self.assertEqual(read({"status": "ERROR", "error_message": msg})[0], "quota")
+        self.assertEqual(read({"status": "ERROR", "error_message": msg}), ("quota", "resets in 18h37m6s"))
         self.assertEqual(seats.extract(seats.NEON, self.run_dir, "", msg, 3)[0], "quota")
         self.assertEqual(read({"status": "ERROR", "error": "Exceeded your current quota. https://example.org/rate-limits"})[0], "quota")
         with self.assertRaises(ValueError):
@@ -172,56 +252,74 @@ class CouncilTests(unittest.TestCase):
 
     def test_quota_from_cli_through_tally(self):
         labels = seats.roster(self.run_dir, "r1")
-        neon = next(k for k, v in labels.items() if v == seats.NEON)
-        def fake_command(model, work):
-            label = next(k for k, v in labels.items() if v == model)
-            answer = "VERDICT: ship\nFINDINGS:\n" + view_lines(self.run_dir, label)
-            if model == seats.NEON:
-                body = {"event": "result", "result": {"status": "ERROR", "error": "weekly quota exceeded"}}
-                program = f"print({json.dumps(body)!r}); raise SystemExit(1)"
-            elif model == seats.OPUS:
-                program = f"print({stream(opus_events(answer))!r})"
-            else:
-                banner = f"--------\nmodel: {model}\nreasoning effort: xhigh\n--------"
-                program = f"import sys; print({banner!r}, file=sys.stderr); open('answer.md','w').write({answer!r})"
-            return [sys.executable, "-c", program]
+        neon_limit = {"event": "result", "result": {"status": "ERROR", "error": "weekly quota exceeded"}}
+        limits = {seats.NEON: f"print({json.dumps(neon_limit)!r}); raise SystemExit(1)",
+                  seats.OPUS: f"print({stream(opus_limit())!r}); raise SystemExit(1)",
+                  seats.ASTRA: f"import sys; print({banner() + CODEX_LIMIT!r}, file=sys.stderr); open('answer.md','w'); raise SystemExit(1)"}
+        for path in (self.run_dir / "r2").iterdir():
+            path.unlink()
+        for who in seats.MODELS:
+            with self.subTest(exhausted=who):
+                for path in [self.run_dir / "dropped.txt", *(self.run_dir / "r1").iterdir()]:
+                    if not path.name.endswith(".prompt.md"):
+                        path.unlink(missing_ok=True)
+                out = next(k for k, v in labels.items() if v == who)
 
-        with patch.object(seats, "command", side_effect=fake_command):
-            self.assertEqual(seats.execute(self.run_dir, "r1"), 0)
-        self.assertEqual((self.run_dir / "dropped.txt").read_text(), f"{neon} r1 quota exhausted\n")
-        self.assertFalse((self.run_dir / "r1" / f"{neon}.md").exists())
-        (self.run_dir / "ledger.md").touch()
-        for prompt in (self.run_dir / "r2").iterdir():
-            prompt.unlink()
-        proc = subprocess.run([sys.executable, "-B", str(Path(seats.__file__).with_name("council.py")),
-                               "tally", str(self.run_dir)], capture_output=True, text=True)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn(f"dropped: {neon} from r1", proc.stdout)
+                def fake_command(model, work):
+                    label = next(k for k, v in labels.items() if v == model)
+                    answer = "VERDICT: ship\nFINDINGS:\n" + view_lines(self.run_dir, label)
+                    if model == who:
+                        program = limits[model]
+                    elif model == seats.OPUS:
+                        program = f"print({stream(opus_events(answer))!r})"
+                    elif model == seats.NEON:
+                        events = [{"event": "init", "init": {"model": model}},
+                                  {"event": "result", "result": {"status": "SUCCESS", "response": answer}}]
+                        program = f"print({stream(events)!r})"
+                    else:
+                        program = f"import sys; print({banner()!r}, file=sys.stderr); open('answer.md','w').write({answer!r})"
+                    return [sys.executable, "-c", program]
+
+                with patch.object(seats, "command", side_effect=fake_command):
+                    self.assertEqual(seats.execute(self.run_dir, "r1"), 0)
+                self.assertTrue((self.run_dir / "dropped.txt").read_text().startswith(f"{out} r1 quota exhausted"))
+                self.assertFalse((self.run_dir / "r1" / f"{out}.md").exists())
+                (self.run_dir / "ledger.md").touch()
+                proc = subprocess.run([sys.executable, "-B", str(Path(seats.__file__).with_name("council.py")),
+                                       "tally", str(self.run_dir)], capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                self.assertIn(f"dropped: {out} from r1", proc.stdout)
 
     def test_timeout_is_not_quota(self):
         with patch.object(seats.subprocess, "Popen") as popen, patch.object(seats.os, "killpg") as stop:
             proc = popen.return_value
-            proc.communicate.side_effect = [subprocess.TimeoutExpired("agy", 1800), ("", "")]
-            self.assertEqual(seats.launch(self.run_dir / "r1", "A", seats.NEON), "failed")
-            stop.assert_called_once()
+            for label, model in zip("ABC", seats.MODELS):
+                proc.communicate.side_effect = [subprocess.TimeoutExpired("cli", 1800), ("", CODEX_LIMIT)]
+                self.assertEqual(seats.launch(self.run_dir / "r1", label, model), "failed")
+            self.assertEqual(stop.call_count, 3)
         self.assertTrue((self.run_dir / "r1/A.err").read_text().endswith("exit=1\n"))
 
     def test_tally_validates_live_roster(self):
         labels = seats.roster(self.run_dir, "r1")
-        neon = next(k for k, v in labels.items() if v == seats.NEON)
-        voters = [k for k in labels if k != neon]
-        for label in voters:
-            (self.run_dir / "r1" / f"{label}.md").write_text("VERDICT: ship\nFINDINGS:\n" + view_lines(self.run_dir, label))
-            (self.run_dir / "r1" / f"{label}.err").write_text("exit=0\n")
         (self.run_dir / "ledger.md").touch()
         for prompt in (self.run_dir / "r2").iterdir():
             prompt.unlink()
-        for who, why, valid in ((neon, "quota exhausted", True), (neon, "isolation unavailable", False),
-                                (neon, "quota unknown", False), (voters[0], "quota exhausted", False)):
-            (self.run_dir / "dropped.txt").write_text(f"{who} r1 {why}\n")
-            proc = subprocess.run([sys.executable, "-B", str(Path(seats.__file__).with_name("council.py")),
-                                   "tally", str(self.run_dir)], capture_output=True, text=True)
-            self.assertEqual(proc.returncode == 0, valid, proc.stdout + proc.stderr)
+        for who in labels:
+            for label in labels:
+                for name in (f"{label}.md", f"{label}.err"):
+                    (self.run_dir / "r1" / name).unlink(missing_ok=True)
+                if label != who:
+                    (self.run_dir / "r1" / f"{label}.md").write_text(
+                        "VERDICT: ship\nFINDINGS:\n" + view_lines(self.run_dir, label))
+                    (self.run_dir / "r1" / f"{label}.err").write_text("exit=0\n")
+            other = next(k for k in labels if k != who)
+            for lines, valid in ((f"{who} r1 quota exhausted\n", True), (f"{who} r1 quota exhausted resets 22:58\n", True),
+                                 (f"{who} r1 isolation unavailable\n", False), (f"{who} r1 quota unknown\n", False),
+                                 (f"{who} r1 quota exhausted\n{other} r1 quota exhausted\n", False)):
+                (self.run_dir / "dropped.txt").write_text(lines)
+                proc = subprocess.run([sys.executable, "-B", str(Path(seats.__file__).with_name("council.py")),
+                                       "tally", str(self.run_dir)], capture_output=True, text=True)
+                self.assertEqual(proc.returncode == 0, valid, proc.stdout + proc.stderr)
 
 
 class HybridPanelTests(unittest.TestCase):

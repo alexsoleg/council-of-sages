@@ -2,6 +2,7 @@
 """Run the council's three independent CLI seats with an approved, self-contained brief."""
 import argparse
 import concurrent.futures
+import datetime
 import json
 import os
 from pathlib import Path
@@ -48,8 +49,10 @@ def roster(run, rnd):
             if not line.strip():
                 continue
             label, start, why = line.split(maxsplit=2)
-            if seats.get(label) != NEON or not re.fullmatch(r"quota exhausted(?: .+)?", why, re.I):
-                raise ValueError("Only confirmed Neon quota exhaustion permits two seats")
+            if label not in seats:
+                raise ValueError(f"dropped.txt: {label} is unknown or listed twice")
+            if not re.fullmatch(r"quota exhausted(?: .+)?", why, re.I):
+                raise ValueError("Only confirmed quota exhaustion permits dropping a seat")
             if ROUNDS.index(start) <= ROUNDS.index(rnd):
                 del seats[label]
     return seats
@@ -91,6 +94,45 @@ def command(model, work):
                 box += ["--bind", str(path), str(path)]
         cmd = box + ["--tmpfs", "/tmp", "--setenv", "TMPDIR", "/tmp", "--chdir", "/tmp"] + cmd
     return cmd
+
+
+def opus_quota(out):
+    """The plan limit as Claude Code reports it: a rejected limit event, then a failed result.
+
+    Structured fields only. A temporary 429 has no rejected event, and an answer may quote the message.
+    While paid credits cover a rejected plan window, a 429 is temporary too.
+    """
+    limits, results = [], []
+    for line in out.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict) and event.get("type") == "rate_limit_event":
+            limits.append(event.get("rate_limit_info") or {})
+        elif isinstance(event, dict) and event.get("type") == "result":
+            results.append(event)
+    if (len(results) != 1 or results[0].get("is_error") is not True or not limits
+            or limits[-1].get("status") != "rejected" or limits[-1].get("isUsingOverage")
+            or results[0].get("api_error_status") not in (None, 429)):
+        return None
+    try:
+        return f"resets {datetime.datetime.fromtimestamp(limits[-1]['resetsAt']).astimezone():%Y-%m-%d %H:%M %Z}"
+    except (KeyError, TypeError, ValueError, OverflowError, OSError):
+        return ""                          # the limit is confirmed even when its reset time is unreadable
+
+
+def astra_quota(work, err):
+    """Codex echoes the prompt on stderr, so only its last line, with no answer written, can confirm quota."""
+    answer = work / "answer.md"
+    if answer.exists() and answer.read_text().strip():
+        return None
+    last = (err.strip().splitlines() or [""])[-1].strip()
+    if not re.match(r"ERROR: (?:You(?:[’']ve)? hit your (?:usage limit|spend cap)\b|Your workspace is out of credits\.|"
+                    r"Quota exceeded\. Check your plan)", last):
+        return None
+    reset = re.search(r"try again at (.+?)\.?$", last)
+    return f"resets {reset[1]}" if reset else ""
 
 
 def opus_answer(out):
@@ -152,12 +194,17 @@ def extract(model, work, out, err, rc):
                                  r"(?:individual|daily|weekly|model|usage) quota (?:exceeded|reached)|"
                                  r"exceeded (?:your |the )?(?:current|daily|weekly|model|usage) quota", error, re.I)
             if depleted and not transient and not other:
-                return "quota", ""
+                reset = re.search(r"\bresets (in [\w ]+)", error, re.I)
+                return "quota", f"resets {reset[1]}" if reset else ""
             raise ValueError("Neon failed; inspect private log")
         models = [e["init"].get("model") for e in events if e.get("event") == "init"]
         if not models or any(m not in (NEON, NEON + "-xhigh") for m in models + [result.get("model", NEON)]):
             raise ValueError("Unconfirmed Neon model")
         return "ok", result["response"]
+    # Before the exit code and the author check: the limit notice comes from the CLI, not from the model.
+    note = opus_quota(out) if model == OPUS else astra_quota(work, err) if rc else None
+    if note is not None:
+        return "quota", note
     if rc:
         raise ValueError("Non-zero CLI exit")
     if model == OPUS:
@@ -183,6 +230,8 @@ def launch(folder, label, model):
             if model == OPUS:
                 # Claude Code gives this variable precedence over --effort.
                 env["CLAUDE_CODE_EFFORT_LEVEL"] = OPUS_EFFORT
+                # With the watchdog Claude Code waits hours for a limit to reset instead of reporting it.
+                env.pop("CLAUDE_CODE_RETRY_WATCHDOG", None)
             proc = subprocess.Popen(command(model, work), cwd=work, text=True,
                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     env=env, start_new_session=True)
@@ -201,6 +250,8 @@ def launch(folder, label, model):
                 with (folder / f"{label}.md").open("x") as f:
                     print(answer.strip(), file=f)
                 rc = 0
+            elif answer:                   # when the quota comes back, for dropped.txt and the report
+                status = f"{status} {answer}"
         except Exception as exc:
             status = "failed"
             print("\n", exc, file=stream)
@@ -211,6 +262,8 @@ def launch(folder, label, model):
 
 def execute(run, rnd, only=None):
     seats = roster(run, rnd)
+    if len(seats) < 2 and rnd in ("r2", "r3"):
+        raise ValueError(f"Only {len(seats)} seat(s) left: a vote needs two")
     if only:
         if only not in seats:
             raise ValueError(f"Seat {only} gives no {rnd} ballot (dropped in dropped.txt)")
@@ -234,10 +287,14 @@ def execute(run, rnd, only=None):
                 results[k] = "failed"
     for label, status in results.items():
         print(label, seats[label], status)
-        if status == "quota" and seats[label] == NEON:
+        if status.split()[0] == "quota":
             with (run / "dropped.txt").open("a") as f:
-                print(label, rnd, "quota exhausted", file=f)
-    return int(any(status == "failed" for status in results.values()))
+                print(label, rnd, "quota exhausted" + status[len("quota"):], file=f)
+    left = roster(run, rnd)
+    if len(left) < 2:
+        print(f"Only {len(left)} seat(s) still have quota, so this is no council. "
+              "Report any answer as a single reading, without votes.")
+    return int(len(left) < 2 or any(status == "failed" for status in results.values()))
 
 
 if __name__ == "__main__":

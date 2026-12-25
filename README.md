@@ -120,9 +120,9 @@ The chair selects the specialists when it sets up the run. The Python helpers ha
 
 - Share only evidence approved for all three providers. Keep run folders outside your repository. They contain prompts, model output and logs. Anonymisation hides model identities during review. It does not remove sensitive information from your brief.
 - Adding perspectives can lengthen responses. A typical lite run starts three model processes. A full review may use several rounds. Provider usage limits and charges apply.
-- Only confirmed Neon quota exhaustion allows the council to continue with Astra and Opus. If that happens in round one, at least one model still covers every perspective. Other unresolved failures leave the council incomplete. There is no automatic model substitution.
+- If one provider confirms that its quota is exhausted, the council continues with the other two, whichever they are. At least one model still covers every perspective, and the report names the missing model. With only one provider left there is no council, just a single independent reading. Other unresolved failures leave the council incomplete. There is no automatic model substitution.
 - The two readings of each perspective come from different models. Several observations within one response share context. Agreement can still reflect a shared error or a gap in the brief.
-- The live example used all three providers on macOS. Offline checks on macOS and Linux include simulated quota loss and malformed ballots. Live provider access on Linux depends on the local setup.
+- The live example used all three providers on macOS. Offline checks on macOS and Linux include simulated quota loss for each provider and malformed ballots. Live provider access on Linux depends on the local setup.
 
 ### Offline checks
 
