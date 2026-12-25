@@ -94,6 +94,13 @@ class CouncilTests(unittest.TestCase):
                         self.assertEqual(args[0], "bwrap" if platform == "linux" else "agy")
                         self.assertIn("command(*)", args[-1])
 
+    def test_linked_tmp_is_mounted_at_its_real_path(self):
+        with patch.object(sys, "platform", "linux"), patch.object(seats.os.path, "realpath", return_value="/scratch/tmp"):
+            args = seats.command(seats.NEON, self.run_dir)
+        self.assertNotIn("/tmp", args)
+        for flag in ("--tmpfs", "TMPDIR", "--chdir"):
+            self.assertIn((flag, "/scratch/tmp"), list(zip(args, args[1:])))
+
     def test_opus_pins_effort_without_changing_parent(self):
         with patch.dict(os.environ, CLAUDE_CODE_EFFORT_LEVEL="low", CLAUDE_CODE_RETRY_WATCHDOG="1"), patch.object(seats.subprocess, "Popen") as popen:
             proc = popen.return_value

@@ -92,7 +92,8 @@ def command(model, work):
         for path in (state, ag):
             if path.is_dir():
                 box += ["--bind", str(path), str(path)]
-        cmd = box + ["--tmpfs", "/tmp", "--setenv", "TMPDIR", "/tmp", "--chdir", "/tmp"] + cmd
+        tmp = os.path.realpath("/tmp")     # bwrap cannot mount over a symlink, and some servers link /tmp to a data disk
+        cmd = box + ["--tmpfs", tmp, "--setenv", "TMPDIR", tmp, "--chdir", tmp] + cmd
     return cmd
 
 
