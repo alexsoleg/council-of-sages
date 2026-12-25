@@ -31,10 +31,10 @@ def opus_events(answer="answer", usage=None):
     ]
 
 
-CLAUDE_LIMIT = "You've hit your 5-hour limit · resets 6:20pm (Europe/Madrid)"
+CLAUDE_LIMIT = "You've hit your 5-hour limit · resets 1:00pm (UTC)"
 # The last line Codex 0.179.0 printed with the plan exhausted, curly apostrophe included.
 CODEX_LIMIT = ("ERROR: You’ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits "
-               "or try again at Dec 26th, 2026 10:58 PM.")
+               "or try again at Jan 2nd, 2030 1:00 PM.")
 
 
 def opus_limit(status="rejected", is_error=True, code=429):
@@ -42,7 +42,7 @@ def opus_limit(status="rejected", is_error=True, code=429):
     return [
         {"type": "system", "subtype": "init", "session_id": "s", "model": seats.OPUS},
         {"type": "rate_limit_event", "session_id": "s", "rate_limit_info":
-            {"status": status, "resetsAt": 1797960000, "rateLimitType": "five_hour", "overageStatus": "rejected"}},
+            {"status": status, "resetsAt": 1893589200, "rateLimitType": "five_hour", "overageStatus": "rejected"}},
         {"type": "assistant", "session_id": "s", "parent_tool_use_id": None, "error": "rate_limit",
          "message": {"role": "assistant", "model": "<synthetic>", "content": [{"type": "text", "text": CLAUDE_LIMIT}]}},
         {"type": "result", "session_id": "s", "subtype": "success", "is_error": is_error, "api_error_status": code,
@@ -113,10 +113,10 @@ class CouncilTests(unittest.TestCase):
             for rnd in ("r1", "r2"):
                 (self.run_dir / "dropped.txt").unlink(missing_ok=True)
                 with patch.object(seats, "launch", side_effect=lambda folder, label, model:
-                                  "quota resets 2026-12-26 22:58" if model == who else "ok"):
+                                  "quota resets 2030-01-02 13:00" if model == who else "ok"):
                     self.assertEqual(seats.execute(self.run_dir, rnd), 0)
                 self.assertEqual((self.run_dir / "dropped.txt").read_text(),
-                                 f"{label} {rnd} quota exhausted resets 2026-12-26 22:58\n")
+                                 f"{label} {rnd} quota exhausted resets 2030-01-02 13:00\n")
                 self.assertEqual(set(seats.roster(self.run_dir, "r2").values()), set(seats.MODELS) - {who})
                 self.assertEqual(len(seats.roster(self.run_dir, "r1")), 2 if rnd == "r1" else 3)
             (self.run_dir / "dropped.txt").write_text(f"{label} r1 isolation unavailable\n")
@@ -140,8 +140,8 @@ class CouncilTests(unittest.TestCase):
         for rc in (0, 1):
             status, note = read(opus_limit(), rc)
             self.assertEqual(status, "quota")
-            self.assertRegex(note, r"^resets 2026-12-2[23] \d\d:\d\d \S+$")
-        for reset in (None, "soon", 1797960000000000):
+            self.assertRegex(note, r"^resets 2030-01-0[123] \d\d:\d\d \S+$")
+        for reset in (None, "soon", 1893589200000000):
             odd = opus_limit()
             odd[1]["rate_limit_info"]["resetsAt"] = reset
             self.assertEqual(read(odd), ("quota", ""))
@@ -162,7 +162,7 @@ class CouncilTests(unittest.TestCase):
         answer = self.run_dir / "answer.md"
         answer.touch()                     # Codex leaves it empty when the limit stops the turn
         self.assertEqual(read(f"{banner()}user\nbrief\n\n{CODEX_LIMIT}\n{CODEX_LIMIT}\n"),
-                         ("quota", "resets Dec 26th, 2026 10:58 PM"))
+                         ("quota", "resets Jan 2nd, 2030 1:00 PM"))
         for last in ("Your workspace is out of credits. Add credits to continue.", "Quota exceeded. Check your plan and billing details.",
                      "You hit your spend cap set in your workspace. Increase your spend cap to continue."):
             self.assertEqual(read(f"{banner()}ERROR: {last}"), ("quota", ""))
@@ -313,7 +313,7 @@ class CouncilTests(unittest.TestCase):
                         "VERDICT: ship\nFINDINGS:\n" + view_lines(self.run_dir, label))
                     (self.run_dir / "r1" / f"{label}.err").write_text("exit=0\n")
             other = next(k for k in labels if k != who)
-            for lines, valid in ((f"{who} r1 quota exhausted\n", True), (f"{who} r1 quota exhausted resets 22:58\n", True),
+            for lines, valid in ((f"{who} r1 quota exhausted\n", True), (f"{who} r1 quota exhausted resets 13:00\n", True),
                                  (f"{who} r1 isolation unavailable\n", False), (f"{who} r1 quota unknown\n", False),
                                  (f"{who} r1 quota exhausted\n{other} r1 quota exhausted\n", False)):
                 (self.run_dir / "dropped.txt").write_text(lines)
